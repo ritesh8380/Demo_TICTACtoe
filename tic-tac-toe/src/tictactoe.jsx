@@ -308,11 +308,6 @@ export default function TicTacToe() {
           </>
         )}
       </div>
-      {document.fullscreenEnabled && (
-        <button className="full" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
-          ⛶ Full screen
-        </button>
-      )}
     </main>
   );
 }
