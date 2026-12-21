@@ -90,7 +90,28 @@ const Loader = ({ text }) => (
   </>
 );
 
+function ThemeIcon({ isDark }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {isDark ? (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+        </>
+      ) : (
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      )}
+    </svg>
+  );
+}
+
 export default function TicTacToe() {
+  const [isDark, setIsDark] = useState(() => {
+    try { return localStorage.getItem("ttt-theme") !== "light"; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("ttt-theme", isDark ? "dark" : "light"); } catch { /* storage blocked */ }
+  }, [isDark]);
   const [screen, setScreen] = useState("splash"); // splash, menu, online, loading, game
   const [mode, setMode] = useState("computer");
   const [level, setLevel] = useState("hard");
@@ -209,8 +230,13 @@ export default function TicTacToe() {
   const point = (i) => [50 + (i % 3) * 100, 50 + Math.floor(i / 3) * 100];
 
   return (
-    <main className="ttt">
+    <main className={`ttt ${isDark ? "" : "light"}`}>
       <style>{css}</style>
+      <button className="theme" onClick={() => setIsDark(!isDark)}
+        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        title={isDark ? "Light mode" : "Dark mode"}>
+        <ThemeIcon isDark={isDark} />
+      </button>
       <div className={`screen ${screen}`} key={screen}>
         {screen === "splash" && <Loader text="Loading" />}
         {screen === "loading" && <Loader text="Setting up your game" />}
@@ -351,7 +377,7 @@ html,body,#root{margin:0!important;padding:0!important;width:100%!important;max-
 .ttt .btn{min-height:52px;border-radius:99px;font-weight:600}
 .ttt .link{min-height:44px;padding:8px 22px;border:1px solid #ffffff40;border-radius:99px;opacity:.9}
 .ttt input{border-radius:99px}
-.screen.game{width:min(100%,max(300px,min(640px,calc(100vh - 340px))))}
+.screen.game{width:min(100%,max(300px,min(640px,calc(100vh - 392px))))}
 @media (min-width:800px) and (orientation:landscape){
 .screen.menu{width:min(100%,1000px);display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center;justify-items:center}
 .screen.menu .logo{height:min(70vh,40vw,520px)}
@@ -364,5 +390,16 @@ html,body,#root{margin:0!important;padding:0!important;width:100%!important;max-
 .ttt .link{background:#ffffff1f;border-radius:999px}
 .ttt .cell{border-radius:28%;background:#ffffff14;border-color:#ffffff30}
 .ttt .card{border-radius:999px;background:#ffffff14}
+.ttt{padding-top:calc(68px + env(safe-area-inset-top))}
+.ttt .theme{position:fixed;z-index:5;top:calc(14px + env(safe-area-inset-top));right:14px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid #ffffff40;background:#15101f;cursor:pointer}
+.ttt.light{color:#1a1430;background:radial-gradient(circle at 50% 30%,#fff,#ece7ff 80%)}
+.ttt.light button,.ttt.light input{color:#1a1430}
+.ttt.light .theme,.ttt.light .card,.ttt.light input,.ttt.light .cell{background:#fff;border-color:#c9c0ee}
+.ttt.light .btn{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,#ff00d4,#ffb800,#00b4ff) border-box}
+.ttt.light .link{border-color:#1a143050}
+.ttt.light .cell.X{color:#9b00d6}
+.ttt.light .cell.O{color:#0079c2}
+.ttt.light .cell.won{background:#ffe9a8}
+.ttt.light .code,.ttt.light .error{color:#a63a00}
 @media (prefers-reduced-motion:reduce){.ttt *{animation:none!important;transition:none!important}}
 `;
