@@ -1,215 +1,329 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useReducer, useRef } from "react";
+import Peer from "peerjs";
 
-const LINES = [
-  [0, 1, 2], [3, 4, 5], [6, 7, 8],
-  [0, 3, 6], [1, 4, 7], [2, 5, 8],
-  [0, 4, 8], [2, 4, 6],
-];
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const PREFIX = "neon-ttt-room-";
+const empty = () => Array(9).fill(null);
+const other = (m) => (m === "X" ? "O" : "X");
+const lineOf = (b) => LINES.find(([a,c,d]) => b[a] && b[a] === b[c] && b[a] === b[d]);
 
-const getWinner = (b) => {
-  const line = LINES.find(([a, c, d]) => b[a] && b[a] === b[c] && b[a] === b[d]);
-  return line ? { mark: b[line[0]], line } : null;
-};
-
-const freeCells = (b) => b.map((v, i) => (v ? null : i)).filter((i) => i !== null);
-
-// Minimax: positive score favours O (the computer)
-function score(b, turn, depth) {
-  const win = getWinner(b);
-  if (win) return win.mark === "O" ? 10 - depth : depth - 10;
-  const free = freeCells(b);
-  if (!free.length) return 0;
-  const results = free.map((i) => {
-    const next = [...b];
-    next[i] = turn;
-    return score(next, turn === "O" ? "X" : "O", depth + 1);
-  });
-  return turn === "O" ? Math.max(...results) : Math.min(...results);
+const start = { board: empty(), turn: "X", round: 0, scores: { X: 0, O: 0, draw: 0 } };
+function reducer(s, a) {
+  if (a.type === "reset") return start;
+  if (a.type === "round") {
+    if (a.round !== s.round) return s;
+    const round = s.round + 1;
+    return { ...s, round, board: empty(), turn: round % 2 ? "O" : "X" };
+  }
+  if (a.mark !== s.turn || s.board[a.i] !== null || lineOf(s.board)) return s;
+  const board = [...s.board];
+  board[a.i] = a.mark;
+  const scores = { ...s.scores };
+  if (lineOf(board)) scores[a.mark]++;
+  else if (board.every(Boolean)) scores.draw++;
+  return { ...s, board, scores, turn: other(a.mark) };
 }
 
-function computerMove(b, level) {
-  const free = freeCells(b);
+function minimax(b, turn, depth) {
+  if (lineOf(b)) return turn === "X" ? 10 - depth : depth - 10;
+  if (b.every(Boolean)) return 0;
+  const r = [];
+  b.forEach((v, i) => {
+    if (v) return;
+    b[i] = turn;
+    r.push(minimax(b, other(turn), depth + 1));
+    b[i] = null;
+  });
+  return turn === "O" ? Math.max(...r) : Math.min(...r);
+}
+
+function computerMove(board, level) {
+  const free = board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
   if (level === "easy") return free[Math.floor(Math.random() * free.length)];
   const rated = free.map((i) => {
-    const next = [...b];
-    next[i] = "O";
-    return { i, s: score(next, "X", 1) };
+    const b = [...board];
+    b[i] = "O";
+    return [minimax(b, "X", 1), i];
   });
-  const best = Math.max(...rated.map((r) => r.s));
-  const top = rated.filter((r) => r.s === best);
-  return top[Math.floor(Math.random() * top.length)].i;
+  return rated.sort((a, b) => b[0] - a[0])[0][1];
 }
 
-const Mark = ({ type, ghost }) => (
-  <svg viewBox="0 0 100 100" className={`mark ${type} ${ghost ? "ghost" : ""}`} aria-hidden="true">
-    {type === "X" ? (
-      <>
-        <path d="M24 24 L76 76" pathLength="1" />
-        <path d="M76 24 L24 76" pathLength="1" />
-      </>
-    ) : (
-      <circle cx="50" cy="50" r="29" pathLength="1" />
-    )}
+const X = ({ x, y, color, d }) => (
+  <g className="sym" style={{ animationDelay: d }}>
+    <path d={`M${x-22} ${y-22}l44 44M${x+22} ${y-22}l-44 44`} stroke={color} strokeWidth="14" strokeLinecap="round" />
+  </g>
+);
+const O = ({ x, y, d }) => (
+  <circle className="sym" style={{ animationDelay: d }} cx={x} cy={y} r="24" fill="none" stroke="#00bfff" strokeWidth="12" />
+);
+
+const Logo = ({ loop }) => (
+  <svg viewBox="0 0 400 420" className={`logo ${loop ? "loop" : ""}`} aria-hidden="true">
+    <defs>
+      <linearGradient id="grid" gradientUnits="userSpaceOnUse" x1="60" y1="120" x2="340" y2="380">
+        <stop offset="0" stopColor="#ff00d4" /><stop offset=".3" stopColor="#ff6a00" />
+        <stop offset=".5" stopColor="#ffb800" /><stop offset=".72" stopColor="#00b4ff" />
+        <stop offset="1" stopColor="#7c00ff" />
+      </linearGradient>
+    </defs>
+    <path className="spark" fill="#ffae00" d="M200 18Q206 54 242 60Q206 66 200 102Q194 66 158 60Q194 54 200 18Z" />
+    <g fill="url(#grid)">
+      {[150, 250].map((x) => (
+        <path key={x} d={`M${x} 96c8 0 11 29 11 69v160c0 40-3 69-11 69s-11-29-11-69V165c0-40 3-69 11-69z`} />
+      ))}
+      {[195, 295].map((y) => (
+        <path key={y} d={`M52 ${y}c0-8 30-11 73-11h150c43 0 73 3 73 11s-30 11-73 11H125c-43 0-73-3-73-11z`} />
+      ))}
+    </g>
+    <X x={100} y={142} color="#c800ff" d=".1s" />
+    <O x={300} y={142} d=".3s" />
+    <X x={200} y={245} color="#ff8800" d=".5s" />
+    <O x={100} y={348} d=".7s" />
+    <X x={300} y={348} color="#a010ff" d=".9s" />
   </svg>
 );
 
-const empty = () => Array(9).fill(null);
+const Loader = ({ text }) => (
+  <>
+    <Logo loop />
+    <p className="loading">{text}<span>.</span><span>.</span><span>.</span></p>
+  </>
+);
 
 export default function TicTacToe() {
-  const [board, setBoard] = useState(empty);
-  const [turn, setTurn] = useState("X");
-  const [starter, setStarter] = useState("X");
-  const [mode, setMode] = useState("hard");
-  const [scores, setScores] = useState({ X: 0, O: 0, draw: 0 });
+  const [screen, setScreen] = useState("splash"); // splash, menu, online, loading, game
+  const [mode, setMode] = useState("computer");
+  const [level, setLevel] = useState("hard");
+  const [game, dispatch] = useReducer(reducer, start);
+  const [code, setCode] = useState("");
+  const [input, setInput] = useState("");
+  const [me, setMe] = useState("X");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const peerRef = useRef(null);
+  const connRef = useRef(null);
 
-  const win = getWinner(board);
-  const draw = !win && board.every(Boolean);
-  const over = Boolean(win) || draw;
-  const thinking = mode !== "friend" && turn === "O" && !over;
+  const line = lineOf(game.board);
+  const over = Boolean(line) || game.board.every(Boolean);
+  const myTurn = mode === "friend" || game.turn === (mode === "online" ? me : "X");
 
-  const play = (i) => {
-    if (board[i] || over) return;
-    const next = [...board];
-    next[i] = turn;
-    setBoard(next);
-    setTurn(turn === "X" ? "O" : "X");
-    const result = getWinner(next);
-    if (result) setScores((s) => ({ ...s, [result.mark]: s[result.mark] + 1 }));
-    else if (next.every(Boolean)) setScores((s) => ({ ...s, draw: s.draw + 1 }));
+  const disconnect = () => {
+    const peer = peerRef.current;
+    peerRef.current = connRef.current = null;
+    peer?.destroy();
+    setCode("");
+    setBusy("");
+  };
+
+  const home = (message = "") => {
+    disconnect();
+    dispatch({ type: "reset" });
+    setError(message);
+    setScreen(message ? "online" : "menu");
   };
 
   useEffect(() => {
-    if (!thinking) return;
-    const t = setTimeout(() => play(computerMove(board, mode)), 550);
+    if (screen !== "splash" && screen !== "loading") return;
+    const t = setTimeout(() => setScreen(screen === "splash" ? "menu" : "game"), 2200);
     return () => clearTimeout(t);
-  }, [board, turn, mode]);
+  }, [screen]);
 
-  const newRound = () => {
-    const s = starter === "X" ? "O" : "X";
-    setStarter(s);
-    setTurn(s);
-    setBoard(empty());
-  };
+  useEffect(() => () => peerRef.current?.destroy(), []);
 
-  const changeMode = (m) => {
+  useEffect(() => {
+    if (screen !== "game" || mode !== "computer" || game.turn !== "O" || over) return;
+    const t = setTimeout(() => dispatch({ type: "move", mark: "O", i: computerMove(game.board, level) }), 600);
+    return () => clearTimeout(t);
+  }, [screen, mode, level, game, over]);
+
+  const local = (m) => {
     setMode(m);
-    setBoard(empty());
-    setTurn("X");
-    setStarter("X");
-    setScores({ X: 0, O: 0, draw: 0 });
+    dispatch({ type: "reset" });
+    setScreen("loading");
   };
 
-  const vs = mode !== "friend";
-  const names = { X: vs ? "You" : "Player X", O: vs ? "Computer" : "Player O" };
-  const status = win
-    ? vs ? (win.mark === "X" ? "You win!" : "Computer wins") : `${names[win.mark]} wins!`
-    : draw ? "It's a draw"
-    : thinking ? "Computer is thinking…"
-    : vs ? "Your turn" : `${names[turn]}'s turn`;
+  const wire = (peer, conn, mark) => {
+    connRef.current = conn;
+    conn.on("open", () => {
+      setMe(mark);
+      setMode("online");
+      setBusy("");
+      dispatch({ type: "reset" });
+      setScreen("loading");
+    });
+    conn.on("data", (msg) => {
+      if (msg?.type === "move") dispatch({ type: "move", i: msg.i, mark: other(mark) });
+      if (msg?.type === "round") dispatch({ type: "round", round: msg.round });
+    });
+    conn.on("close", () => peerRef.current === peer && home("Your friend left the game."));
+  };
 
-  // Winning stroke, in a 300 x 300 coordinate space
-  const center = (i) => [50 + (i % 3) * 100, 50 + Math.floor(i / 3) * 100];
-  const strike = win && [center(win.line[0]), center(win.line[2])];
+  const fail = (peer, message) => {
+    if (peerRef.current !== peer || connRef.current?.open) return;
+    home(message);
+  };
+
+  const host = () => {
+    disconnect();
+    setError("");
+    setBusy("Creating room");
+    const room = String(Math.floor(100000 + Math.random() * 900000));
+    const peer = new Peer(PREFIX + room);
+    peerRef.current = peer;
+    peer.on("open", () => { setCode(room); setBusy("Waiting for your friend"); });
+    peer.on("connection", (conn) => (connRef.current ? conn.close() : wire(peer, conn, "X")));
+    peer.on("error", () => fail(peer, "Couldn't keep the room open. Please try again."));
+  };
+
+  const join = () => {
+    disconnect();
+    setError("");
+    setBusy("Connecting");
+    const peer = new Peer();
+    peerRef.current = peer;
+    peer.on("open", () => wire(peer, peer.connect(PREFIX + input, { reliable: true }), "O"));
+    peer.on("error", (e) => fail(peer, e.type === "peer-unavailable" ? "No room found with that code." : "Connection failed. Please try again."));
+    setTimeout(() => !connRef.current?.open && fail(peer, "Connection timed out. Try another network."), 15000);
+  };
+
+  const send = (msg) => connRef.current?.send(msg);
+
+  const play = (i) => {
+    if (!myTurn || game.board[i] || over) return;
+    dispatch({ type: "move", i, mark: game.turn });
+    if (mode === "online") send({ type: "move", i });
+  };
+
+  const nextRound = () => {
+    dispatch({ type: "round", round: game.round });
+    if (mode === "online") send({ type: "round", round: game.round });
+  };
+
+  const names = mode === "friend" ? { X: "Player X", O: "Player O" }
+    : mode === "computer" ? { X: "You", O: "Computer" }
+    : { [me]: "You", [other(me)]: "Friend" };
+  const winner = line && game.board[line[0]];
+  const status = winner ? `${names[winner]} ${names[winner] === "You" ? "win" : "wins"}!`
+    : over ? "It's a draw"
+    : names[game.turn] === "You" ? "Your turn" : `${names[game.turn]}'s turn`;
+  const point = (i) => [50 + (i % 3) * 100, 50 + Math.floor(i / 3) * 100];
 
   return (
-    <div className="ttt">
+    <main className="ttt">
       <style>{css}</style>
-      <h1>Tic-Tac-Toe</h1>
+      <div className="screen" key={screen}>
+        {screen === "splash" && <Loader text="Loading" />}
+        {screen === "loading" && <Loader text="Setting up your game" />}
 
-      <div className="modes" role="group" aria-label="Game mode">
-        {[["easy", "Easy"], ["hard", "Unbeatable"], ["friend", "2 players"]].map(([k, label]) => (
-          <button key={k} className={mode === k ? "on" : ""} aria-pressed={mode === k} onClick={() => changeMode(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="scores">
-        {["X", "draw", "O"].map((k) => (
-          <div key={k} className={`card ${k} ${!over && turn === k ? "active" : ""}`}>
-            <span>{k === "draw" ? "Draws" : names[k]}</span>
-            <strong key={scores[k]}>{scores[k]}</strong>
-          </div>
-        ))}
-      </div>
-
-      <p className={`status ${win ? win.mark : ""}`} aria-live="polite">{status}</p>
-
-      <div className="board">
-        {board.map((v, i) => (
-          <button
-            key={i}
-            className={`cell ${win?.line.includes(i) ? `won ${win.mark}` : ""} ${over && !win?.line.includes(i) ? "dim" : ""}`}
-            onClick={() => !thinking && play(i)}
-            disabled={Boolean(v) || over || thinking}
-            aria-label={`Square ${i + 1}: ${v || "empty"}`}
-          >
-            {v ? <Mark type={v} /> : !over && !thinking && <Mark type={turn} ghost />}
-          </button>
-        ))}
-        {strike && (
-          <svg className={`strike ${win.mark}`} viewBox="0 0 300 300">
-            <line x1={strike[0][0]} y1={strike[0][1]} x2={strike[1][0]} y2={strike[1][1]} pathLength="1" />
-          </svg>
+        {screen === "menu" && (
+          <>
+            <Logo />
+            <h1>Tic Tac Toe</h1>
+            <button className="btn" onClick={() => setScreen("online")}>🌐 Online</button>
+            <button className="btn" onClick={() => local("computer")}>🤖 Computer (offline)</button>
+            <button className="btn" onClick={() => local("friend")}>👥 Multiplayer (same device)</button>
+          </>
         )}
-        {win && !(vs && win.mark === "O") && (
-          <div className="confetti" aria-hidden="true">
-            {Array.from({ length: 36 }, (_, i) => (
-              <i key={i} style={{
-                left: `${(i * 37) % 100}%`,
-                background: ["#ff6b81", "#3ee6c1", "#ffd166"][i % 3],
-                animationDelay: `${(i % 9) * 0.07}s`,
-              }} />
-            ))}
-          </div>
+
+        {screen === "online" && (busy ? (
+          <>
+            <Loader text={busy} />
+            {code && <><div className="code">{code}</div><p>Enter this code on the other device</p></>}
+            <button className="link" onClick={() => { disconnect(); setError(""); }}>Cancel</button>
+          </>
+        ) : (
+          <>
+            <h1>Play online</h1>
+            <button className="btn" onClick={host}>Create a room</button>
+            <p>or join your friend</p>
+            <input inputMode="numeric" maxLength={6} placeholder="6-digit code" aria-label="Room code"
+              value={input} onChange={(e) => setInput(e.target.value.replace(/\D/g, ""))} />
+            <button className="btn" disabled={input.length !== 6} onClick={join}>Join room</button>
+            <p className="error" role="alert">{error}</p>
+            <button className="link" onClick={() => home()}>← Back</button>
+          </>
+        ))}
+
+        {screen === "game" && (
+          <>
+            <div className="scores">
+              {["X", "draw", "O"].map((k) => (
+                <div key={k} className={`card ${k} ${!over && game.turn === k ? "active" : ""}`}>
+                  <span>{k === "draw" ? "Draws" : `${names[k]} (${k})`}</span>
+                  <b>{game.scores[k]}</b>
+                </div>
+              ))}
+            </div>
+            <h2 aria-live="polite">{status}</h2>
+            <div className="board">
+              {game.board.map((v, i) => (
+                <button key={i} className={`cell ${v || ""} ${line?.includes(i) ? "won" : ""}`}
+                  disabled={Boolean(v) || over || !myTurn} onClick={() => play(i)}
+                  aria-label={`Square ${i + 1}: ${v || "empty"}`}>
+                  {v && <span>{v === "X" ? "✕" : "◯"}</span>}
+                </button>
+              ))}
+              {line && (
+                <svg className="strike" viewBox="0 0 300 300">
+                  <line pathLength="1" x1={point(line[0])[0]} y1={point(line[0])[1]} x2={point(line[2])[0]} y2={point(line[2])[1]} />
+                </svg>
+              )}
+            </div>
+            {mode === "computer" && (
+              <button className="link" onClick={() => { setLevel(level === "easy" ? "hard" : "easy"); dispatch({ type: "reset" }); }}>
+                Difficulty: {level === "easy" ? "Easy" : "Unbeatable"} (tap to change)
+              </button>
+            )}
+            {(over || mode !== "online") && <button className="btn" onClick={nextRound}>Next round</button>}
+            <button className="link" onClick={() => home()}>← Main menu</button>
+          </>
         )}
       </div>
-
-      <button className="again" onClick={newRound}>{over ? "Play next round" : "Restart round"}</button>
-    </div>
+    </main>
   );
 }
 
 const css = `
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap');
-.ttt{--x:#ff6b81;--o:#3ee6c1;--tile:#3b2f7a;min-height:100vh;box-sizing:border-box;padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:14px;background:radial-gradient(circle at 50% 0,#43338f,#1d1648 70%);color:#f6f3ff;font-family:Fredoka,system-ui,sans-serif}
-.ttt h1{margin:0;font-size:clamp(2rem,8vw,2.8rem);font-weight:600}
-.ttt button{font:inherit;color:inherit;border:0;cursor:pointer}
-.ttt button:disabled{cursor:default}
-.ttt button:focus-visible{outline:3px solid #ffd166;outline-offset:3px}
-.modes{display:flex;gap:4px;padding:4px;background:#150f38;border-radius:99px}
-.modes button{padding:8px 14px;border-radius:99px;background:none}
-.modes button.on{background:#ffd166;color:#1d1648;font-weight:600}
-.scores,.board{width:min(92vw,380px)}
-.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.card{display:flex;flex-direction:column;align-items:center;padding:8px;border-radius:14px;background:#2b2162;border-bottom:4px solid transparent;transition:.25s}
-.card strong{font-size:1.7rem;animation:pop .4s}
-.card.X strong{color:var(--x)}.card.O strong{color:var(--o)}
-.card.X.active{border-color:var(--x);transform:translateY(-3px)}
-.card.O.active{border-color:var(--o);transform:translateY(-3px)}
-.status{margin:0;font-size:1.3rem;min-height:1.6em}
-.status.X{color:var(--x)}.status.O{color:var(--o)}
-.board{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.cell{aspect-ratio:1;padding:8%;border-radius:22px;background:var(--tile);box-shadow:0 7px 0 #241b57;transition:transform .15s,opacity .3s,background .3s}
-.cell:not(:disabled):hover{transform:translateY(-4px);background:#4a3c97}
-.cell:not(:disabled):active{transform:translateY(5px);box-shadow:0 2px 0 #241b57}
-.cell.won{animation:pop .5s .2s}
-.cell.won.X{background:#6d2f66}.cell.won.O{background:#1f5c70}
-.cell.dim{opacity:.45}
-.mark{width:100%;height:100%;display:block;fill:none;stroke-width:13;stroke-linecap:round}
-.mark.X{stroke:var(--x)}.mark.O{stroke:var(--o)}
-.mark *{stroke-dasharray:1 2;animation:draw .35s ease-out both}
-.mark path+path{animation-delay:.15s}
-.mark.ghost{opacity:0}.mark.ghost *{animation:none}
-.cell:hover .ghost,.cell:focus-visible .ghost{opacity:.25}
+.ttt{min-height:100vh;display:grid;place-items:center;background:#000;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:16px;box-sizing:border-box}
+.ttt *{box-sizing:border-box}
+.screen{width:min(100%,360px);display:flex;flex-direction:column;align-items:center;gap:12px;animation:enter .5s ease both}
+.ttt h1,.ttt h2,.ttt p{margin:0}
+.ttt button,.ttt input{font:inherit;color:#fff}
+.btn{width:100%;padding:14px;border-radius:99px;border:2px solid transparent;background:linear-gradient(#111,#111) padding-box,linear-gradient(90deg,#ff00d4,#ffb800,#00b4ff) border-box;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.btn:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 0 22px #ff00d466}
+.btn:disabled{opacity:.35;cursor:default}
+.link{background:none;border:0;opacity:.7;cursor:pointer;padding:6px}
+.ttt input{width:100%;padding:12px;text-align:center;font-size:1.4rem;letter-spacing:.2em;background:#111;border:1px solid #444;border-radius:14px}
+.code{font-size:2.4rem;font-weight:700;letter-spacing:.2em;color:#ffb800;user-select:all}
+.error{color:#ff6b81;min-height:1.3em}
+.logo{width:min(70%,240px);overflow:visible;filter:drop-shadow(0 0 12px #ff00d455)}
+.sym,.spark{transform-box:fill-box;transform-origin:center}
+.sym{animation:pop .6s both}
+.loop .sym{animation:cycle 2.2s infinite both}
+.spark{animation:float 2.4s ease-in-out infinite}
+.loading{text-transform:uppercase;letter-spacing:.2em;font-size:.75rem;opacity:.7}
+.loading span{animation:blink 1.4s infinite}
+.loading span:nth-child(2){animation-delay:.2s}.loading span:nth-child(3){animation-delay:.4s}
+.scores{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.card{display:flex;flex-direction:column;padding:8px 2px;border-radius:14px;background:#111;border:1px solid #222;font-size:.85rem}
+.card b{font-size:1.6rem}
+.card.X.active{border-color:#c800ff;box-shadow:0 0 14px #c800ff88}
+.card.O.active{border-color:#00bfff;box-shadow:0 0 14px #00bfff88}
+.board{position:relative;width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ttt .cell{aspect-ratio:1;border:1px solid #2a2a40;border-radius:20px;background:#0d0d16;font-size:3.4rem;cursor:pointer;transition:transform .2s,background .3s}
+.cell:hover:not(:disabled){background:#191930;transform:scale(1.04)}
+.ttt .cell:disabled{cursor:default}
+.cell span{display:block;animation:pop .35s both}
+.ttt .cell.X{color:#d04bff;text-shadow:0 0 16px #c800ff}
+.ttt .cell.O{color:#00d0ff;text-shadow:0 0 16px #00bfff}
+.ttt .cell.won{background:#2b1a3d}
 .strike{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.strike line{stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-dasharray:1 2;animation:draw .45s .25s ease-out both}
-.again{padding:13px 30px;margin-top:6px;border-radius:99px;background:#ffd166;color:#1d1648!important;font-weight:600!important;box-shadow:0 6px 0 #b98a2b;transition:transform .12s}
-.again:active{transform:translateY(4px);box-shadow:0 2px 0 #b98a2b}
-.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.confetti i{position:absolute;top:-14px;width:8px;height:14px;border-radius:2px;animation:fall 1.6s ease-in forwards}
-@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes pop{50%{transform:scale(1.12)}}
-@keyframes fall{to{transform:translateY(440px) rotate(540deg);opacity:0}}
-@media (prefers-reduced-motion:reduce){.ttt *{animation:none!important;transition:none!important}.confetti{display:none}}
+.strike line{stroke:#ffb800;stroke-width:8;stroke-linecap:round;stroke-dasharray:1 2;animation:draw .5s both}
+@keyframes enter{from{opacity:0;transform:translateY(24px) scale(.96)}}
+@keyframes pop{from{opacity:0;transform:scale(.3)}}
+@keyframes cycle{0%,100%{opacity:0;transform:scale(.4)}20%,75%{opacity:1;transform:scale(1)}}
+@keyframes float{50%{transform:translateY(-8px) rotate(8deg) scale(1.1)}}
+@keyframes blink{40%{opacity:.1}}
+@keyframes draw{from{stroke-dashoffset:1}}
+@media (prefers-reduced-motion:reduce){.ttt *{animation:none!important;transition:none!important}}
 `;
