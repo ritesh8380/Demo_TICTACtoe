@@ -211,17 +211,20 @@ export default function TicTacToe() {
   return (
     <main className="ttt">
       <style>{css}</style>
-      <div className="screen" key={screen}>
+      <div className={`screen ${screen}`} key={screen}>
         {screen === "splash" && <Loader text="Loading" />}
         {screen === "loading" && <Loader text="Setting up your game" />}
 
         {screen === "menu" && (
           <>
             <Logo />
+            <div className="actions">
             <h1>Tic Tac Toe</h1>
+            <p>Choose how you want to play · v3</p>
             <button className="btn" onClick={() => setScreen("online")}>🌐 Online</button>
             <button className="btn" onClick={() => local("computer")}>🤖 Computer (offline)</button>
             <button className="btn" onClick={() => local("friend")}>👥 Multiplayer (same device)</button>
+            </div>
           </>
         )}
 
@@ -229,7 +232,7 @@ export default function TicTacToe() {
           <>
             <Loader text={busy} />
             {code && <><div className="code">{code}</div><p>Enter this code on the other device</p></>}
-            <button className="link" onClick={() => { disconnect(); setError(""); }}>Cancel</button>
+            <button className="link" onClick={() => { disconnect(); setError(""); }}>✖ Cancel</button>
           </>
         ) : (
           <>
@@ -240,7 +243,7 @@ export default function TicTacToe() {
               value={input} onChange={(e) => setInput(e.target.value.replace(/\D/g, ""))} />
             <button className="btn" disabled={input.length !== 6} onClick={join}>Join room</button>
             <p className="error" role="alert">{error}</p>
-            <button className="link" onClick={() => home()}>← Back</button>
+            <button className="link" onClick={() => home()}>← Back to menu</button>
           </>
         ))}
 
@@ -274,11 +277,16 @@ export default function TicTacToe() {
                 Difficulty: {level === "easy" ? "Easy" : "Unbeatable"} (tap to change)
               </button>
             )}
-            {(over || mode !== "online") && <button className="btn" onClick={nextRound}>Next round</button>}
-            <button className="link" onClick={() => home()}>← Main menu</button>
+            {(over || mode !== "online") && <button className="btn" onClick={nextRound}>🔄 Next round</button>}
+            <button className="link" onClick={() => home()}>🏠 Main menu</button>
           </>
         )}
       </div>
+      {document.fullscreenEnabled && (
+        <button className="full" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
+          ⛶ Full screen
+        </button>
+      )}
     </main>
   );
 }
@@ -325,5 +333,36 @@ const css = `
 @keyframes float{50%{transform:translateY(-8px) rotate(8deg) scale(1.1)}}
 @keyframes blink{40%{opacity:.1}}
 @keyframes draw{from{stroke-dashoffset:1}}
+html,body,#root{margin:0!important;padding:0!important;width:100%!important;max-width:none!important;min-height:100%;border:0!important;background:#000!important;display:block!important}
+.ttt{position:fixed;inset:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;background:radial-gradient(circle at 50% 30%,#1a0b2e,#000 70%);padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+.screen{margin:auto;flex-shrink:0;width:min(100%,420px);gap:clamp(8px,1.6vh,16px)}
+.logo{width:auto;height:clamp(110px,30vh,320px);max-width:80%;flex-shrink:0;margin-bottom:8px}
+.board{width:min(100%,50vh);min-width:230px}
+.ttt .cell{font-size:clamp(2.2rem,8vh,4rem);padding:0}
+.ttt .btn,.ttt .link,.ttt .full{border-radius:99px;min-height:46px;flex-shrink:0}
+.ttt .link,.ttt .full{border:1px solid #444;background:#111;padding:8px 20px;cursor:pointer;opacity:1}
+.ttt .full{margin-top:10px;font-size:.85rem}
+@media (orientation:landscape) and (max-height:500px){.logo{height:30vh}.ttt .btn,.ttt .link{min-height:38px;padding:6px 20px}}
+.ttt{position:fixed;inset:0;width:100%;min-height:0;overflow:auto;display:flex;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 30%,#1a0b2e,#05030a 75%)}
+.screen{margin:auto;width:min(100%,460px);flex-shrink:0;gap:clamp(8px,1.6vh,16px)}
+.logo{flex-shrink:0;width:auto;height:min(32vh,70vw,360px);margin-bottom:8px;overflow:visible}
+.actions{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.ttt h1{font-size:clamp(2rem,6vmin,3.4rem)}
+.ttt .btn{min-height:52px;border-radius:99px;font-weight:600}
+.ttt .link{min-height:44px;padding:8px 22px;border:1px solid #ffffff40;border-radius:99px;opacity:.9}
+.ttt input{border-radius:99px}
+.screen.game{width:min(100%,max(300px,min(640px,calc(100vh - 340px))))}
+@media (min-width:800px) and (orientation:landscape){
+.screen.menu{width:min(100%,1000px);display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center;justify-items:center}
+.screen.menu .logo{height:min(70vh,40vw,520px)}
+}
+html,body,#root{margin:0!important;padding:0!important;width:100%!important;max-width:none!important;min-height:100%;border:0!important;background:#24104f!important}
+.ttt{background:linear-gradient(160deg,#3b0f6f,#24104f 45%,#063a63)}
+.ttt .btn{border:0;border-radius:999px;background:linear-gradient(90deg,#d900a8,#e85d00);box-shadow:0 6px 18px #0006}
+.ttt .btn:nth-of-type(2){background:linear-gradient(90deg,#7c00ff,#0077ff)}
+.ttt .btn:nth-of-type(3){background:linear-gradient(90deg,#0077ff,#00897b)}
+.ttt .link{background:#ffffff1f;border-radius:999px}
+.ttt .cell{border-radius:28%;background:#ffffff14;border-color:#ffffff30}
+.ttt .card{border-radius:999px;background:#ffffff14}
 @media (prefers-reduced-motion:reduce){.ttt *{animation:none!important;transition:none!important}}
 `;
