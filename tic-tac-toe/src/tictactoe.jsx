@@ -272,6 +272,7 @@ export default function TicTacToe() {
             <button className="link" onClick={() => home()}>← Back to menu</button>
           </>
         ))}
+        // Game screen
 
         {screen === "game" && (
           <>
